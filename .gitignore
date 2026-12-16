@@ -1,0 +1,14 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+
+# Build / archives / local scratch
+*.zip
+node_modules/
+__pycache__/
+.screenshots/
+*.log
