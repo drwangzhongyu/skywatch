@@ -69,7 +69,13 @@
 
   .dial-wrap{ position: relative; display: flex; justify-content: center; margin: 4px 0 2px; }
   svg#dial{ width: 68px; height: 68px; display: block; overflow: visible; }
-  #dialArc{ stroke: var(--accent); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 60%, transparent)); }
+  .dialSeg{
+    stroke-linecap: butt;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    transition: stroke-dashoffset .55s ease, opacity .45s ease, stroke-width .3s ease;
+  }
+  .dialSeg.drawn{ stroke-dashoffset: 0; }
 
   .now{ text-align: center; margin: 0 0 7px; }
   .now-time{
@@ -210,6 +216,26 @@
   .jp-note{
     margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line);
     font-size: 8.5px; color: #69738a; letter-spacing: .06em; line-height: 1.7;
+  }
+
+  /* ---------- 主页面：六经圆运动圆环 ---------- */
+  .ring{
+    position: fixed; right: 22px; bottom: 22px; z-index: 6;
+    width: 232px; height: 232px; pointer-events: none;
+    transition: right .32s ease, opacity .32s ease;
+  }
+  .ring svg{ width: 100%; height: 100%; display: block; overflow: visible; }
+  .ring.shift{ right: 336px; }
+  .ring .ringName{
+    font-family: "Songti SC", "STSong", "SimSun", serif;
+    letter-spacing: .16em;
+  }
+  .ring .ringCap{ letter-spacing: .22em; }
+  @media (max-width: 900px){
+    .ring.shift{ opacity: 0; }
+  }
+  @media (max-width: 640px){
+    .ring{ width: 156px; height: 156px; right: 10px; bottom: 10px; }
   }
 
   /* ---------- 圆运动动画弹层 ---------- */
@@ -354,6 +380,10 @@
   </div>
   <div class="jp-note">按《伤寒论》六经欲解时与“阳用阴体、圆运动”之义整理，仅供养生参考；有疾请就医。</div>
 </section>
+
+<div class="ring" id="ring" aria-hidden="true">
+  <svg id="ringSvg" viewBox="0 0 260 260"></svg>
+</div>
 
 <div class="boot" id="boot">
   <div class="b1">观象授时</div>
@@ -1119,8 +1149,9 @@ function dialPoint(angleDeg, r){
   return { x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r };
 }
 
-let dialPointer, dialArc, dialTimeLabel;
+let dialPointer, dialTimeLabel;
 let dialBranchEls = [];
+let dialSegs = [];
 
 function buildDial(){
   dial.innerHTML = '';
@@ -1162,11 +1193,28 @@ function buildDial(){
     dialBranchEls.push(t);
   }
 
-  dialArc = svgNode('path', {
-    id: 'dialArc', fill: 'none', stroke: 'var(--accent)',
-    'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0.85
+  // 六经圆环：顺时针均分六段，每段 60°（圆的 1/6）
+  // 顺序：少阳 → 太阳 → 阳明 → 太阴 → 少阴 → 厥阴，自顶部起依次相接
+  dialSegs = [];
+  const SEG_R = 66, GAP = 1.1;
+  JING.forEach((j, i) => {
+    const a0 = i * 60 + GAP, a1 = (i + 1) * 60 - GAP;
+    const p0 = dialPoint(a0, SEG_R), p1 = dialPoint(a1, SEG_R);
+    const seg = svgNode('path', {
+      id: `dialSeg${i}`, class: 'dialSeg', d: `M ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${SEG_R} ${SEG_R} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
+      fill: 'none', stroke: j.accent, 'stroke-width': 4.6,
+      pathLength: 100, opacity: 0.28,
+      style: `transition-delay: ${(i * 0.16).toFixed(2)}s, 0s, 0s;`
+    });
+    dialSegs.push(seg);
+    dial.appendChild(seg);
   });
-  dial.appendChild(dialArc);
+  // 依次递推画出：每段延迟 0.16s 顺时针接力，直至整个圆闭合
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      dialSegs.forEach((s) => s.classList.add('drawn'));
+    });
+  });
 
   const g = svgNode('g', { id: 'dialPointer', transform: `rotate(0 ${CX} ${CY})` });
   g.appendChild(svgNode('line', {
@@ -1192,14 +1240,19 @@ function arcPath(fromHour, toHour, r){
 }
 
 function updateDialArc(j){
-  const s = j.start / 60, e = j.end / 60;
-  let d;
-  if (s < e){
-    d = arcPath(s, e, 61);
-  } else {
-    d = arcPath(s, 24, 61) + ' ' + arcPath(0, e, 61);
-  }
-  dialArc.setAttribute('d', d);
+  // 当前经对应的一段高亮发光；已走过的段渐亮，未走的段保持暗，依次铺满整圆
+  const idx = JING.findIndex((x) => x.key === j.key);
+  dialSegs.forEach((seg, i) => {
+    const on = i === idx;
+    const done = i < idx;
+    seg.setAttribute('opacity', on ? '1' : (done ? '0.8' : '0.26'));
+    seg.setAttribute('stroke-width', on ? '6.4' : '4.6');
+    if (on){
+      seg.style.filter = `drop-shadow(0 0 4px ${j.accent})`;
+    } else {
+      seg.style.filter = done ? 'none' : `drop-shadow(0 0 2px ${JING[i].accent}55)`;
+    }
+  });
 }
 
 function updateDial(hour){
@@ -1210,6 +1263,160 @@ function updateDial(hour){
   for (let i = 0; i < dialBranchEls.length; i++){
     dialBranchEls[i].setAttribute('fill', i === idx ? '#f0dcae' : 'rgba(200,206,220,0.45)');
     dialBranchEls[i].setAttribute('font-size', i === idx ? '11.5' : '10');
+  }
+}
+
+/* =========================================================
+   十三·补一、主页面六经圆运动圆环
+   顺时针均分六段，每段 60°（圆的 1/6）；
+   少阳 → 太阳 → 阳明 → 太阴 → 少阴 → 厥阴，
+   随时间推进逐段画出，直至铺满整个圆。
+   ========================================================= */
+const RING_C = 130, RING_R = 92, RING_GAP = 2.4;
+let ringSpans = [], ringSegs = [], ringDot, ringDotHalo;
+let ringNameEl, ringActEl, ringStepEl, ringLastKey = null;
+
+function ringPoint(angleDeg, r){
+  const a = (angleDeg - 90) * DEG;
+  return { x: RING_C + Math.cos(a) * r, y: RING_C + Math.sin(a) * r };
+}
+function ringArc(a0, a1, r){
+  const p0 = ringPoint(a0, r), p1 = ringPoint(a1, r);
+  return `M ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+}
+
+// 从 03:00（少阳起点）起扫描一天，得到连续的主经时段（单位：分钟，相对 03:00）
+function buildRingSpans(){
+  const spans = [];
+  for (let k = 0; k < 1440; k++){
+    const mins = (180 + k) % 1440;
+    const j = jingState(mins).primary;
+    const last = spans[spans.length - 1];
+    if (last && last.key === j.key) last.end = k + 1;
+    else spans.push({ key: j.key, start: k, end: k + 1 });
+  }
+  return spans;
+}
+
+function buildRing(){
+  const svg = $('ringSvg');
+  if (!svg) return;
+  svg.innerHTML = '';
+  ringSegs = [];
+  ringLastKey = null;
+  ringSpans = buildRingSpans();
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (name, attrs) => {
+    const el = document.createElementNS(NS, name);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  };
+
+  // 六个分段的起止角度与路径
+  JING.forEach((j, i) => {
+    const a0 = i * 60 + RING_GAP, a1 = (i + 1) * 60 - RING_GAP;
+    const d = ringArc(a0, a1, RING_R);
+
+    const ghost = mk('path', {
+      d, fill: 'none', stroke: j.accent, 'stroke-width': 11,
+      opacity: 0.15, 'stroke-linecap': 'butt'
+    });
+    svg.appendChild(ghost);
+
+    const prog = mk('path', {
+      d, fill: 'none', stroke: j.accent, 'stroke-width': 11,
+      'stroke-linecap': 'butt', pathLength: 100,
+      'stroke-dasharray': 100, 'stroke-dashoffset': 100, opacity: 0
+    });
+    svg.appendChild(prog);
+
+    // 段名（经名）
+    const lp = ringPoint(i * 60 + 30, RING_R + 21);
+    const label = mk('text', {
+      x: lp.x.toFixed(2), y: (lp.y + 4.2).toFixed(2), 'text-anchor': 'middle',
+      'font-size': 12, fill: j.accent, opacity: 0.36,
+      'font-family': 'Songti SC, STSong, SimSun, serif', 'letter-spacing': '.08em'
+    });
+    label.textContent = j.name;
+    svg.appendChild(label);
+
+    ringSegs.push({ ghost, prog, label });
+  });
+
+  // 圆心信息
+  const cap = mk('text', {
+    x: RING_C, y: 103, 'text-anchor': 'middle', class: 'ringCap',
+    'font-size': 8.5, fill: 'rgba(160,170,188,.72)'
+  });
+  cap.textContent = '六经圆运动';
+  svg.appendChild(cap);
+
+  ringNameEl = mk('text', {
+    x: RING_C, y: 138, 'text-anchor': 'middle', class: 'ringName',
+    'font-size': 30, fill: 'var(--accent)'
+  });
+  svg.appendChild(ringNameEl);
+
+  ringActEl = mk('text', {
+    x: RING_C, y: 158, 'text-anchor': 'middle',
+    'font-size': 10, fill: '#cdd4e0', 'letter-spacing': '.06em'
+  });
+  svg.appendChild(ringActEl);
+
+  ringStepEl = mk('text', {
+    x: RING_C, y: 174, 'text-anchor': 'middle',
+    'font-size': 8.5, fill: 'rgba(150,160,178,.85)', 'letter-spacing': '.1em'
+  });
+  svg.appendChild(ringStepEl);
+
+  // 行进光点
+  ringDotHalo = mk('circle', { cx: RING_C, cy: RING_C - RING_R, r: 7.5, fill: 'var(--accent)', opacity: 0.28 });
+  svg.appendChild(ringDotHalo);
+  ringDot = mk('circle', { cx: RING_C, cy: RING_C - RING_R, r: 3.4, fill: '#fff6e2' });
+  svg.appendChild(ringDot);
+}
+
+function updateRing(hour){
+  if (!ringSegs.length) return;
+
+  // 以 03:00 为起点，把当前时刻映射到一天（1440 分钟）的循环进度
+  const cyc = ((((hour * 60) - 180) % 1440) + 1440) % 1440;
+  let idx = ringSpans.length - 1;
+  for (let i = 0; i < ringSpans.length; i++){
+    if (cyc >= ringSpans[i].start && cyc < ringSpans[i].end){ idx = i; break; }
+  }
+  const sp = ringSpans[idx];
+  const frac = clamp((cyc - sp.start) / (sp.end - sp.start), 0, 1);
+  const j = JING.find((x) => x.key === sp.key) || JING[0];
+
+  ringSegs.forEach((seg, i) => {
+    const f = i < idx ? 1 : (i === idx ? frac : 0);
+    seg.prog.setAttribute('stroke-dashoffset', (100 - f * 100).toFixed(2));
+    seg.prog.setAttribute('opacity', i === idx ? '1' : (i < idx ? '0.62' : '0'));
+    seg.prog.style.filter = i === idx ? `drop-shadow(0 0 5px ${j.accent})` : 'none';
+    seg.ghost.setAttribute('opacity', i === idx ? '0.34' : '0.14');
+    seg.label.setAttribute('opacity', i === idx ? '1' : (i < idx ? '0.72' : '0.34'));
+    seg.label.setAttribute('font-size', i === idx ? '14' : '12');
+    seg.label.setAttribute('font-weight', i === idx ? '700' : '400');
+  });
+
+  // 光点沿顺时针移动，正好位于已画弧线的末端
+  const ang = idx * 60 + RING_GAP + frac * (60 - RING_GAP * 2);
+  const p = ringPoint(ang, RING_R);
+  ringDot.setAttribute('cx', p.x.toFixed(2));
+  ringDot.setAttribute('cy', p.y.toFixed(2));
+  ringDotHalo.setAttribute('cx', p.x.toFixed(2));
+  ringDotHalo.setAttribute('cy', p.y.toFixed(2));
+  ringDotHalo.setAttribute('fill', j.accent);
+
+  if (ringLastKey !== sp.key){
+    ringLastKey = sp.key;
+    const info = JING_INFO[j.key];
+    ringNameEl.textContent = j.name;
+    ringNameEl.setAttribute('fill', j.accent);
+    ringActEl.textContent = info ? info.act : '';
+    ringStepEl.textContent = `行至 ${idx + 1} / ${ringSpans.length}`;
   }
 }
 
@@ -1365,6 +1572,7 @@ function setPanel(open){
   $('jingPanel').setAttribute('aria-hidden', String(!open));
   $('jpBtn').classList.toggle('on', open);
   $('jpBtn').setAttribute('aria-expanded', String(open));
+  $('ring').classList.toggle('shift', open);
 }
 
 $('jpBtn').addEventListener('click', () => setPanel(!jpOpen));
@@ -1836,6 +2044,7 @@ function tick(now){
   updateFollow(dt);
   applyCamera();
   updateAudio(hour, dt);
+  updateRing(hour);
 
   const starTime = elapsed;
   stars.material.uniforms.uTime.value = starTime;
@@ -1871,6 +2080,7 @@ function onResize(){
 window.addEventListener('resize', onResize);
 
 buildDial();
+buildRing();
 syncModeUI();
 
 // 初始视角：望向太阳方向
