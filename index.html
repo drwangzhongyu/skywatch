@@ -1273,6 +1273,9 @@ function updateDial(hour){
    随时间推进逐段画出，直至铺满整个圆。
    ========================================================= */
 const RING_C = 130, RING_R = 92, RING_GAP = 2.4;
+// 排布按圆运动方位：太阳居上（0°），少阳在左（-90°起），阳明在右；
+// 顺时针依次为 少阳 → 太阳 → 阳明 → 太阴 → 少阴 → 厥阴
+const RING_ROT = -90;
 let ringSpans = [], ringSegs = [], ringDot, ringDotHalo;
 let ringNameEl, ringActEl, ringStepEl, ringLastKey = null;
 
@@ -1315,7 +1318,7 @@ function buildRing(){
 
   // 六个分段的起止角度与路径
   JING.forEach((j, i) => {
-    const a0 = i * 60 + RING_GAP, a1 = (i + 1) * 60 - RING_GAP;
+    const a0 = i * 60 + RING_ROT + RING_GAP, a1 = (i + 1) * 60 + RING_ROT - RING_GAP;
     const d = ringArc(a0, a1, RING_R);
 
     const ghost = mk('path', {
@@ -1332,7 +1335,7 @@ function buildRing(){
     svg.appendChild(prog);
 
     // 段名（经名）
-    const lp = ringPoint(i * 60 + 30, RING_R + 21);
+    const lp = ringPoint(i * 60 + RING_ROT + 30, RING_R + 21);
     const label = mk('text', {
       x: lp.x.toFixed(2), y: (lp.y + 4.2).toFixed(2), 'text-anchor': 'middle',
       'font-size': 12, fill: j.accent, opacity: 0.36,
@@ -1402,7 +1405,7 @@ function updateRing(hour){
   });
 
   // 光点沿顺时针移动，正好位于已画弧线的末端
-  const ang = idx * 60 + RING_GAP + frac * (60 - RING_GAP * 2);
+  const ang = idx * 60 + RING_ROT + RING_GAP + frac * (60 - RING_GAP * 2);
   const p = ringPoint(ang, RING_R);
   ringDot.setAttribute('cx', p.x.toFixed(2));
   ringDot.setAttribute('cy', p.y.toFixed(2));
