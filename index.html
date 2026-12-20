@@ -218,44 +218,24 @@
     font-size: 8.5px; color: #69738a; letter-spacing: .06em; line-height: 1.7;
   }
 
-  /* ---------- 主页面：六经圆环图 ---------- */
+  /* ---------- 主页面：六经圆运动圆环 ---------- */
   .ring{
     position: fixed; right: 22px; bottom: 22px; z-index: 6;
-    width: 232px; height: 232px; padding: 0; margin: 0;
-    background: transparent; border: 0; cursor: zoom-in;
-    transition: right .32s ease, opacity .32s ease, transform .2s ease;
+    width: 232px; height: 232px; pointer-events: none;
+    transition: right .32s ease, opacity .32s ease;
   }
-  .ring img{
-    width: 100%; height: 100%; object-fit: contain; display: block;
-    border-radius: 14px; filter: drop-shadow(0 12px 26px rgba(0,0,0,.5));
-  }
-  .ring:hover{ transform: translateY(-2px); }
+  .ring svg{ width: 100%; height: 100%; display: block; overflow: visible; }
   .ring.shift{ right: 336px; }
+  .ring .ringName{
+    font-family: "Songti SC", "STSong", "SimSun", serif;
+    letter-spacing: .16em;
+  }
+  .ring .ringCap{ letter-spacing: .22em; }
   @media (max-width: 900px){
-    .ring.shift{ opacity: 0; pointer-events: none; }
+    .ring.shift{ opacity: 0; }
   }
   @media (max-width: 640px){
     .ring{ width: 156px; height: 156px; right: 10px; bottom: 10px; }
-  }
-
-  /* ---------- 六经圆环大图弹层 ---------- */
-  .rmodal{
-    position: fixed; inset: 0; z-index: 45;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(2,4,9,.86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    opacity: 0; pointer-events: none; transition: opacity .28s ease;
-  }
-  .rmodal.open{ opacity: 1; pointer-events: auto; }
-  .rmodal-box{
-    position: relative; padding: 8px; border-radius: 14px;
-    background: rgba(9,13,23,.74); border: 1px solid var(--line);
-    box-shadow: 0 24px 70px rgba(0,0,0,.6);
-    transform: scale(.97); transition: transform .28s ease;
-  }
-  .rmodal.open .rmodal-box{ transform: none; }
-  .rmodal img{
-    display: block; max-width: 86vw; max-height: 84vh; width: auto; height: auto;
-    border-radius: 9px;
   }
 
   /* ---------- 圆运动动画弹层 ---------- */
@@ -401,15 +381,8 @@
   <div class="jp-note">按《伤寒论》六经欲解时与“阳用阴体、圆运动”之义整理，仅供养生参考；有疾请就医。</div>
 </section>
 
-<button class="ring" id="ring" type="button" title="点击放大查看六经圆环" aria-label="六经圆环，点击放大">
-  <img src="./assets/liujing-ring.png" alt="六经圆运动圆环" />
-</button>
-
-<div class="rmodal" id="rmodal" aria-hidden="true">
-  <div class="rmodal-box">
-    <button class="vmodal-close" id="rClose" aria-label="关闭圆环">×</button>
-    <img src="./assets/liujing-ring.png" alt="六经圆运动圆环大图" />
-  </div>
+<div class="ring" id="ring" aria-hidden="true">
+  <svg id="ringSvg" viewBox="0 0 260 260"></svg>
 </div>
 
 <div class="boot" id="boot">
@@ -1294,6 +1267,155 @@ function updateDial(hour){
 }
 
 /* =========================================================
+   十三·补一、主页面六经圆运动圆环
+   顺时针均分六段，每段 60°（圆的 1/6）；
+   少阳 → 太阳 → 阳明 → 太阴 → 少阴 → 厥阴；
+   方位按圆运动：太阳居上、少阳在左、阳明在右；
+   随太阳时间推进逐段画出，直至铺满整个圆。
+   ========================================================= */
+const RING_C = 130, RING_R = 92, RING_GAP = 2.4, RING_ROT = -90;
+let ringSpans = [], ringSegs = [], ringDot, ringDotHalo;
+let ringNameEl, ringActEl, ringStepEl, ringLastKey = null;
+
+function ringPoint(angleDeg, r){
+  const a = (angleDeg - 90) * DEG;
+  return { x: RING_C + Math.cos(a) * r, y: RING_C + Math.sin(a) * r };
+}
+function ringArc(a0, a1, r){
+  const p0 = ringPoint(a0, r), p1 = ringPoint(a1, r);
+  return `M ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+}
+
+// 从 03:00（少阳起点）起扫描一天，得到连续的主经时段（单位：分钟，相对 03:00）
+function buildRingSpans(){
+  const spans = [];
+  for (let k = 0; k < 1440; k++){
+    const mins = (180 + k) % 1440;
+    const j = jingState(mins).primary;
+    const last = spans[spans.length - 1];
+    if (last && last.key === j.key) last.end = k + 1;
+    else spans.push({ key: j.key, start: k, end: k + 1 });
+  }
+  return spans;
+}
+
+function buildRing(){
+  const svg = $('ringSvg');
+  if (!svg) return;
+  svg.innerHTML = '';
+  ringSegs = [];
+  ringLastKey = null;
+  ringSpans = buildRingSpans();
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (name, attrs) => {
+    const el = document.createElementNS(NS, name);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  };
+
+  JING.forEach((j, i) => {
+    const a0 = i * 60 + RING_ROT + RING_GAP, a1 = (i + 1) * 60 + RING_ROT - RING_GAP;
+    const d = ringArc(a0, a1, RING_R);
+
+    const ghost = mk('path', {
+      d, fill: 'none', stroke: j.accent, 'stroke-width': 11,
+      opacity: 0.15, 'stroke-linecap': 'butt'
+    });
+    svg.appendChild(ghost);
+
+    const prog = mk('path', {
+      d, fill: 'none', stroke: j.accent, 'stroke-width': 11,
+      'stroke-linecap': 'butt', pathLength: 100,
+      'stroke-dasharray': 100, 'stroke-dashoffset': 100, opacity: 0
+    });
+    svg.appendChild(prog);
+
+    const lp = ringPoint(i * 60 + RING_ROT + 30, RING_R + 21);
+    const label = mk('text', {
+      x: lp.x.toFixed(2), y: (lp.y + 4.2).toFixed(2), 'text-anchor': 'middle',
+      'font-size': 12, fill: j.accent, opacity: 0.36,
+      'font-family': 'Songti SC, STSong, SimSun, serif', 'letter-spacing': '.08em'
+    });
+    label.textContent = j.name;
+    svg.appendChild(label);
+
+    ringSegs.push({ ghost, prog, label });
+  });
+
+  const cap = mk('text', {
+    x: RING_C, y: 103, 'text-anchor': 'middle', class: 'ringCap',
+    'font-size': 8.5, fill: 'rgba(160,170,188,.72)'
+  });
+  cap.textContent = '六经圆运动';
+  svg.appendChild(cap);
+
+  ringNameEl = mk('text', {
+    x: RING_C, y: 138, 'text-anchor': 'middle', class: 'ringName',
+    'font-size': 30, fill: 'var(--accent)'
+  });
+  svg.appendChild(ringNameEl);
+
+  ringActEl = mk('text', {
+    x: RING_C, y: 158, 'text-anchor': 'middle',
+    'font-size': 10, fill: '#cdd4e0', 'letter-spacing': '.06em'
+  });
+  svg.appendChild(ringActEl);
+
+  ringStepEl = mk('text', {
+    x: RING_C, y: 174, 'text-anchor': 'middle',
+    'font-size': 8.5, fill: 'rgba(150,160,178,.85)', 'letter-spacing': '.1em'
+  });
+  svg.appendChild(ringStepEl);
+
+  ringDotHalo = mk('circle', { cx: RING_C, cy: RING_C - RING_R, r: 7.5, fill: 'var(--accent)', opacity: 0.28 });
+  svg.appendChild(ringDotHalo);
+  ringDot = mk('circle', { cx: RING_C, cy: RING_C - RING_R, r: 3.4, fill: '#fff6e2' });
+  svg.appendChild(ringDot);
+}
+
+function updateRing(hour){
+  if (!ringSegs.length) return;
+
+  const cyc = ((((hour * 60) - 180) % 1440) + 1440) % 1440;
+  let idx = ringSpans.length - 1;
+  for (let i = 0; i < ringSpans.length; i++){
+    if (cyc >= ringSpans[i].start && cyc < ringSpans[i].end){ idx = i; break; }
+  }
+  const sp = ringSpans[idx];
+  const frac = clamp((cyc - sp.start) / (sp.end - sp.start), 0, 1);
+  const j = JING.find((x) => x.key === sp.key) || JING[0];
+
+  ringSegs.forEach((seg, i) => {
+    const f = i < idx ? 1 : (i === idx ? frac : 0);
+    seg.prog.setAttribute('stroke-dashoffset', (100 - f * 100).toFixed(2));
+    seg.prog.setAttribute('opacity', i === idx ? '1' : (i < idx ? '0.62' : '0'));
+    seg.prog.style.filter = i === idx ? `drop-shadow(0 0 5px ${j.accent})` : 'none';
+    seg.ghost.setAttribute('opacity', i === idx ? '0.34' : '0.14');
+    seg.label.setAttribute('opacity', i === idx ? '1' : (i < idx ? '0.72' : '0.34'));
+    seg.label.setAttribute('font-size', i === idx ? '14' : '12');
+    seg.label.setAttribute('font-weight', i === idx ? '700' : '400');
+  });
+
+  const ang = idx * 60 + RING_ROT + RING_GAP + frac * (60 - RING_GAP * 2);
+  const p = ringPoint(ang, RING_R);
+  ringDot.setAttribute('cx', p.x.toFixed(2));
+  ringDot.setAttribute('cy', p.y.toFixed(2));
+  ringDotHalo.setAttribute('cx', p.x.toFixed(2));
+  ringDotHalo.setAttribute('cy', p.y.toFixed(2));
+  ringDotHalo.setAttribute('fill', j.accent);
+
+  if (ringLastKey !== sp.key){
+    ringLastKey = sp.key;
+    const info = JING_INFO[j.key];
+    ringNameEl.textContent = j.name;
+    ringNameEl.setAttribute('fill', j.accent);
+    ringActEl.textContent = info ? info.act : '';
+    ringStepEl.textContent = `行至 ${idx + 1} / ${ringSpans.length}`;
+  }
+}
+
+/* =========================================================
    十三、HUD 更新
    ========================================================= */
 const el = {
@@ -1471,23 +1593,10 @@ $('vmodal').addEventListener('click', (e) => {
   if (e.target === $('vmodal')) setVideoModal(false);
 });
 
-/* 六经圆环大图弹层 */
-function setRingModal(open){
-  const m = $('rmodal');
-  m.classList.toggle('open', open);
-  m.setAttribute('aria-hidden', String(!open));
-}
-$('ring').addEventListener('click', () => setRingModal(true));
-$('rClose').addEventListener('click', () => setRingModal(false));
-$('rmodal').addEventListener('click', (e) => {
-  if (e.target === $('rmodal')) setRingModal(false);
-});
-
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape'){
     if (jpOpen) setPanel(false);
     if ($('vmodal').classList.contains('open')) setVideoModal(false);
-    if ($('rmodal').classList.contains('open')) setRingModal(false);
   }
 });
 
@@ -1930,6 +2039,7 @@ function tick(now){
   updateFollow(dt);
   applyCamera();
   updateAudio(hour, dt);
+  updateRing(hour);
 
   const starTime = elapsed;
   stars.material.uniforms.uTime.value = starTime;
@@ -1965,6 +2075,7 @@ function onResize(){
 window.addEventListener('resize', onResize);
 
 buildDial();
+buildRing();
 syncModeUI();
 
 // 初始视角：望向太阳方向
