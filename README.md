@@ -30,6 +30,7 @@
 - **3D 天穹**：自定义 GLSL 天空球 + 18 帧昼夜色板插值；5800 点星空、6000 点银河；太阳 / 月亮 / 启明星；程序化山脊剪影。
 - **真实太阳轨迹**：6:00 日出、12:00 最高、18:00 落山，镜头带死区柔和跟随，15:00–18:30 可完整看到太阳滑落。
 - **六经状态机**：支持跨零点区间与三阴重叠消解（取"最晚进入"为主场）。
+- **主页面六经圆环**：右下角 232px 圆环顺时针六等分（每经占圆的 1/6），少阳 → 太阳 → 阳明 → 太阴 → 少阴 → 厥阴，随时间推进逐段画出、光点沿环行进，走完一天恰好闭合整圆。
 - **时钟系统**：真实时间 / 模拟时间切换；对数刻度速度滑动条 1×–1800×；暂停与调时。
 - **环境声渐变**：底层风噪 + 上层事件声（鸟、蝉、蟋蟀、溪流、市集、低频厚底），13 个参数按小时关键帧插值，2.2 秒一阶平滑。
 - **右上角解析面板**：当前经的主导动作、圆运动位置、病机偏差、伤寒条文、宜与忌。
@@ -164,6 +165,7 @@ It is not a medical tool. It is an experiment in **domain modeling and interacti
 - **3D sky**: custom GLSL sky dome with an 18-keyframe day/night palette; 5,800 stars and 6,000 Milky Way points; sun, moon and morning star; procedurally generated ridge silhouettes.
 - **Real sun path**: sunrise at 6:00, zenith at 12:00, sunset at 18:00. A dead-zone camera follow lets you watch the sun sink from 15:00 to 18:30.
 - **Six-channel state machine**: handles midnight-crossing intervals and overlapping Yin phases (the most recently entered phase wins).
+- **On-page six-phase ring**: a 232px ring at the bottom-right is split clockwise into six equal 60° arcs — Shaoyang → Taiyang → Yangming → Taiyin → Shaoyin → Jueyin. Arcs draw in sequence as the day advances, with a glowing tip travelling around the ring until the circle closes.
 - **Clock system**: real/simulated time, logarithmic speed slider 1×–1800×, pause and time scrubbing.
 - **Evolving ambience**: a persistent wind bed plus event voices (birds, cicadas, crickets, stream, distant market, low drone), driven by 13 parameters interpolated across hourly keyframes with a 2.2-second smoothing constant.
 - **Top-right analysis panel**: dominant action, position in the circular motion, pathology deviation, classical clause, dos and don'ts.
